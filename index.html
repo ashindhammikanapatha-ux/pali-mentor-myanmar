@@ -46,7 +46,7 @@
   import { getFirestore, collection, doc, getDocFromServer, getDocsFromServer, query, where, addDoc, setDoc, updateDoc, serverTimestamp } from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
   const firebaseConfig={apiKey:'AIzaSyDxRnxcXDCag5n6tTHlKN5Xi91Nn7m1y0w',authDomain:'pali-mentor.firebaseapp.com',projectId:'pali-mentor',storageBucket:'pali-mentor.firebasestorage.app',messagingSenderId:'998463821024',appId:'1:998463821024:web:a2c7ec064785025233ec85'};
   const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),provider=new GoogleAuthProvider();provider.setCustomParameters({prompt:'select_account'});
-  let currentUser=null,admin=false,questions=[],answers=new Map(),submissions=[],mySubmissions=[],authGeneration=0,pendingProfilePhoto=null,photoSelectionId=0;const $=id=>document.getElementById(id);
+  let currentUser=null,admin=false,roleResolved=false,questions=[],answers=new Map(),submissions=[],mySubmissions=[],authGeneration=0,pendingProfilePhoto=null,photoSelectionId=0;const $=id=>document.getElementById(id);
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const initials=n=>String(n||'?').trim().split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase();
   const dateLabel=ts=>{if(!ts)return 'ယခုလေးတင်';const d=ts.toDate?ts.toDate():new Date(ts);return Number.isNaN(d.getTime())?'အချိန်မသိ':d.toLocaleString('my-MM',{dateStyle:'medium',timeStyle:'short'})};
@@ -56,7 +56,7 @@
   function avatarMarkup(url,name){const text=esc(initials(name)),safe=safePhoto(url);return `<span class="avatar-wrap"><span class="avatar">${text}</span>${safe?`<img class="avatar" src="${esc(safe)}" alt="" referrerpolicy="no-referrer" onerror="this.remove()">`:''}</span>`}
   function profilePhotoKey(uid){return `paliMentor.profilePhoto.v1.${uid}`}
   function localProfilePhoto(uid){try{return uid?localStorage.getItem(profilePhotoKey(uid))||'':''}catch{return ''}}
-  function selectUser(u){$('userChip').style.display=u?'flex':'none';$('topName').textContent=u?.displayName||'လေ့လာသူ';$('topInitials').textContent=initials(u?.displayName);const photo=localProfilePhoto(u?.uid)||safePhoto(u?.photoURL);$('topAvatar').classList.toggle('hidden',!photo);if(photo)$('topAvatar').src=photo;else $('topAvatar').removeAttribute('src');$('signInButton').classList.toggle('hidden',!!u);$('signOutButton').classList.toggle('hidden',!u);$('editProfileButton').classList.toggle('hidden',!u);$('topTabs').style.display=u?'flex':'none';$('adminTab').classList.toggle('hidden',!admin)}
+  function selectUser(u){$('userChip').style.display=u?'flex':'none';$('topName').textContent=u?.displayName||'လေ့လာသူ';$('topInitials').textContent=initials(u?.displayName);const photo=localProfilePhoto(u?.uid)||safePhoto(u?.photoURL);$('topAvatar').classList.toggle('hidden',!photo);if(photo)$('topAvatar').src=photo;else $('topAvatar').removeAttribute('src');$('signInButton').classList.toggle('hidden',!!u);$('signOutButton').classList.toggle('hidden',!u);$('editProfileButton').classList.toggle('hidden',!u);$('topTabs').style.display=u?'flex':'none';$('adminTab').classList.toggle('hidden',!admin);$('studentTab').classList.toggle('hidden',!u||!roleResolved||admin)}
   function showStudent(){ $('signInGate').classList.add('hidden');$('studentView').classList.add('active');$('adminView').classList.remove('active');$('reviewView').classList.remove('active');$('studentTab').classList.add('active');$('adminTab').classList.remove('active');$('reviewTab').classList.remove('active') }
   function showAdmin(){ $('signInGate').classList.add('hidden');$('studentView').classList.remove('active');$('reviewView').classList.remove('active');$('adminView').classList.add('active');$('studentTab').classList.remove('active');$('adminTab').classList.add('active');$('reviewTab').classList.remove('active') }
   function showReview(){ $('signInGate').classList.add('hidden');$('studentView').classList.remove('active');$('adminView').classList.remove('active');$('reviewView').classList.add('active');$('studentTab').classList.remove('active');$('adminTab').classList.remove('active');$('reviewTab').classList.add('active');renderReview() }
@@ -79,7 +79,7 @@
   function renderReview(){const n=admin?submissions.length:mySubmissions.length;$('reviewQueueCount').textContent=String(n);$('reviewScope').textContent=admin?'Admin မြင်ကွင်း — AI ဖြင့် မစစ်ရသေးသော တင်သွင်းမှု စုစုပေါင်း။ ယခုစနစ်တွင် စစ်ဆေးမှု မလုပ်ဆောင်ပါ။':'သင့်အကောင့်၏ AI ဖြင့် မစစ်ရသေးသော တင်သွင်းမှုများ။ ယခုစနစ်တွင် စစ်ဆေးမှု မလုပ်ဆောင်ပါ။'}
   function openAdminPage(p){document.querySelectorAll('.admin-page').forEach(x=>x.classList.toggle('active',x.id===`admin-${p}`));document.querySelectorAll('.tab[data-go-admin]').forEach(x=>x.classList.toggle('active',x.dataset.goAdmin===p))}
   async function signIn(){try{await signInWithPopup(auth,provider);$('authMessage').textContent=''}catch(e){$('authMessage').textContent=e.code==='auth/popup-closed-by-user'?'ဝင်ရောက်မှုကို ပိတ်လိုက်ပါသည်။':`Google ဝင်ရောက်မှု မအောင်မြင်ပါ (${e.code||'error'})`}}
-  $('signInButton').addEventListener('click',signIn);$('gateSignIn').addEventListener('click',signIn);$('signOutButton').addEventListener('click',async()=>{try{await signOut(auth);toast('ထွက်ပြီးပါပြီ။')}catch{toast('အကောင့်မှ ထွက်၍ မရပါ။ ထပ်ကြိုးစားပါ။')}});$('studentTab').addEventListener('click',()=>{showStudent();if(currentUser)renderStudent()});$('adminTab').addEventListener('click',()=>{if(admin){showAdmin();openAdminPage('overview')}});$('reviewTab').addEventListener('click',showReview);document.querySelectorAll('[data-open-review]').forEach(b=>b.addEventListener('click',showReview));document.querySelectorAll('[data-go-admin]').forEach(b=>b.addEventListener('click',()=>openAdminPage(b.dataset.goAdmin)));
+  $('signInButton').addEventListener('click',signIn);$('gateSignIn').addEventListener('click',signIn);$('signOutButton').addEventListener('click',async()=>{try{await signOut(auth);toast('ထွက်ပြီးပါပြီ။')}catch{toast('အကောင့်မှ ထွက်၍ မရပါ။ ထပ်ကြိုးစားပါ။')}});$('studentTab').addEventListener('click',()=>{if(!admin&&roleResolved){showStudent();if(currentUser)renderStudent()}});$('adminTab').addEventListener('click',()=>{if(admin){showAdmin();openAdminPage('overview')}});$('reviewTab').addEventListener('click',showReview);document.querySelectorAll('[data-open-review]').forEach(b=>b.addEventListener('click',showReview));document.querySelectorAll('[data-go-admin]').forEach(b=>b.addEventListener('click',()=>openAdminPage(b.dataset.goAdmin)));
 
   function setProfilePreview(src){const img=$('profilePreviewImage');$('profilePreviewInitials').textContent=initials(currentUser?.displayName);if(src){img.src=src;img.classList.remove('hidden')}else{img.removeAttribute('src');img.classList.add('hidden')}}
   $('editProfileButton').addEventListener('click',()=>{if(!currentUser)return;pendingProfilePhoto=null;const saved=localProfilePhoto(currentUser.uid);setProfilePreview(saved||safePhoto(currentUser.photoURL));$('profilePhotoStatus').textContent=saved?'သိမ်းထားသော local ဓာတ်ပုံ':'လက်ရှိ Google profile ဓာတ်ပုံ';$('saveProfilePhoto').disabled=true;$('removeProfilePhoto').disabled=!saved;$('profileDialog').showModal()});
@@ -96,7 +96,7 @@
   $('allSubmissions').addEventListener('click',e=>{const b=e.target.closest('[data-open-submission]');if(!b)return;const d=$(`detail-${b.dataset.openSubmission}`);if(d)d.classList.toggle('open')});
   function clearSession(){
     photoSelectionId++;pendingProfilePhoto=null;if($('profileDialog').open)$('profileDialog').close();$('profilePhotoInput').value='';
-    questions=[];answers=new Map();submissions=[];mySubmissions=[];admin=false;
+    questions=[];answers=new Map();submissions=[];mySubmissions=[];admin=false;roleResolved=false;
     for(const id of ['adminQuestions','adminAnswers','allSubmissions','studentQuestions','myHistory'])$(id).replaceChildren();
     for(const id of ['questionPrompt','referenceAnswer','acceptedAnswers'])$(id).value='';
     $('answerQuestion').replaceChildren();$('submitMessage').classList.add('hidden');$('submitAnswers').disabled=true;
@@ -108,7 +108,7 @@
     showGate('အကောင့်ခွင့်ပြုချက်များကို စစ်ဆေးနေသည်…');
     try{
       const isAdmin=await loadAdminFlag();if(generation!==authGeneration||currentUser?.uid!==user.uid)return;
-      admin=isAdmin;selectUser(user);
+      admin=isAdmin;roleResolved=true;selectUser(user);
       if(!await refreshData()||generation!==authGeneration)return;
       if(admin){showAdmin();openAdminPage('overview')}else showStudent();
       showNotice('<strong>AI review မရနိုင်သေးပါ</strong> — grading အတွက် လုံခြုံသော server backend မတပ်ဆင်ရသေးပါ။ Review page ရှိ progress သည် UI preview သာဖြစ်သည်။');
