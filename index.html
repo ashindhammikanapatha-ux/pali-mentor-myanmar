@@ -171,6 +171,12 @@
       showNotice('Firestore ချိတ်ဆက်မှု မအောင်မြင်ပါ။ စာမျက်နှာကို ပြန်ဖွင့်ပြီး ထပ်ကြိုးစားပါ။','error');
     }
   });
+  let cardViewHistoryActive=false,ignoreCardViewPopstate=false;
+  function enterCardViewHistory(){if(cardViewHistoryActive)return;const state=history.state&&typeof history.state==='object'?history.state:{};history.pushState({...state,paliMentorCardView:true},'',location.href);cardViewHistoryActive=true}
+  function clearCardViewHistory(){if(!cardViewHistoryActive)return;cardViewHistoryActive=false;ignoreCardViewPopstate=true;history.back()}
+  function returnHomeFromPhoneBack(){cardViewHistoryActive=false;returnToReviewFromFullList=false;closeDrawer();closeSubmissionPage();if(admin){showAdmin();openAdminHome()}else showStudent()}
+  window.addEventListener('popstate',()=>{if(ignoreCardViewPopstate){ignoreCardViewPopstate=false;return}if(cardViewHistoryActive)returnHomeFromPhoneBack()});
+  document.addEventListener('click',e=>{const target=e.target?.closest?.('button,[data-go-admin],[data-open-submission]');if(!target)return;if(target.matches('[data-go-admin],#adminReviewCard,#studentReviewCard,#reviewFullList,[data-open-submission]')){enterCardViewHistory();return}if(target.matches('#reviewPageBack,#studentTab')){clearCardViewHistory();return}if(target.matches('#adminTab')){if(!returnToReviewFromFullList)clearCardViewHistory();return}if(target.matches('#adminBack')&&!returnToReviewFromFullList)clearCardViewHistory()},true);
 </script>
 </body>
 </html>
