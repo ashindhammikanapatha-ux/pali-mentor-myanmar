@@ -57,7 +57,11 @@
     .answer-bank-section{margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:15px;background:var(--paper);box-shadow:none}
     .answer-bank-section-head{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:12px}
     .answer-bank-heading{margin:0 0 6px;font-size:16px;line-height:1.5}
-    .answer-bank-section-controls{margin-top:0}
+    .answer-bank-section-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:0}
+    .answer-bank-count-controls{display:inline-flex;align-items:center;gap:6px}
+    .answer-bank-count-controls .btn{min-width:36px;padding:8px 11px}
+    .answer-bank-count{min-width:100px;justify-content:center}
+    @media(max-width:520px){.answer-bank-section-controls{width:100%;justify-content:flex-start}.answer-bank-count-controls{width:100%;justify-content:flex-start}.answer-bank-section-controls>.btn{padding:8px 9px;font-size:10px}}
     .answer-bank-entry{margin-top:12px;padding:11px;border:1px solid var(--line);border-radius:12px;background:white}
     .answer-bank-entry-label{margin:0}
     .answer-bank-correct-row{display:block}
@@ -295,14 +299,103 @@
   const answerBankSections=[{key:'a',letter:'က',title:'ပါဠိဘာသာပြန်ကဏ္ဍ'},{key:'b',letter:'ခ',title:'မြန်မာဘာသာပြန်ကဏ္ဍ'},{key:'c',letter:'ဂ',title:'အနက်ပေး၊ နိဿယကဏ္ဍ'}];
   const answerBankDraftKey='paliMentor.answerBankDraft.v1';
   let answerBankEditMode=false;
-  function readAnswerBankDraft(){let saved={};try{saved=JSON.parse(localStorage.getItem(answerBankDraftKey)||'{}')||{}}catch{}const titles={},entries={};for(const section of answerBankSections){titles[section.key]=typeof saved.titles?.[section.key]==='string'?saved.titles[section.key]:section.title;for(let i=1;i<=10;i++){const slot=`${section.key}-${i}`,item=saved.entries?.[slot]||{};entries[slot]={correct:typeof item.correct==='string'?item.correct:'',alternatives:Array.isArray(item.alternatives)?item.alternatives.filter(x=>typeof x==='string'):[]}}}return{titles,entries}}
+  const MAX_ANSWER_COUNT=200;
+  function totalAnswerCount(counts=answerBankDraft.counts){return answerBankSections.reduce((sum,section)=>sum+(Number(counts?.[section.key])||0),0)}
+  function readAnswerBankDraft(){
+    let saved={};try{saved=JSON.parse(localStorage.getItem(answerBankDraftKey)||'{}')||{}}catch{}
+    const titles={},entries={},counts={};let remaining=MAX_ANSWER_COUNT;
+    for(const section of answerBankSections){
+      const key=section.key,requested=Number.isInteger(saved.counts?.[key])?Math.max(0,Math.min(MAX_ANSWER_COUNT,saved.counts[key])):10,count=Math.min(requested,remaining);
+      remaining-=count;counts[key]=count;titles[key]=typeof saved.titles?.[key]==='string'?saved.titles[key]:section.title;
+      for(let i=1;i<=count;i++){const slot=`${key}-${i}`,item=saved.entries?.[slot]||{};entries[slot]={correct:typeof item.correct==='string'?item.correct:'',alternatives:Array.isArray(item.alternatives)?item.alternatives.filter(x=>typeof x==='string'):[]}}
+    }
+    return{titles,counts,entries}
+  }
   let answerBankDraft=readAnswerBankDraft();
-  function collectAnswerBankDraft(){const titles={},entries={};document.querySelectorAll('[data-answer-title]').forEach(el=>titles[el.dataset.answerTitle]=el.value.trim());document.querySelectorAll('[data-correct-answer]').forEach(el=>entries[el.dataset.correctAnswer]={correct:el.value.trim(),alternatives:[]});document.querySelectorAll('[data-alternative]').forEach(el=>{const entry=entries[el.dataset.alternative],value=el.value.trim();if(entry&&value)entry.alternatives.push(value)});return{titles,entries}}
-  function saveAnswerBankDraft(){answerBankDraft=collectAnswerBankDraft();try{localStorage.setItem(answerBankDraftKey,JSON.stringify(answerBankDraft));toast('Answer Bank draft ကို ဤ browser ထဲတွင်သာ သိမ်းပြီးပါပြီ။');return true}catch{toast('ဤ browser ထဲတွင် Answer Bank draft သိမ်းမရပါ။');return false}}
-  function renderAnswerBankEditor(){const host=$('answerBankEditor');if(!host)return;answerBankDraft=readAnswerBankDraft();host.innerHTML=answerBankSections.map(section=>{const title=answerBankDraft.titles[section.key]||'';const rows=Array.from({length:10},(_,index)=>{const slot=`${section.key}-${index+1}`,entry=answerBankDraft.entries[slot];const alternatives=entry.alternatives.map((value,altIndex)=>`<input class="field answer-bank-alternative" id="answerAlternative-${slot}-${altIndex+1}" data-alternative="${slot}" maxlength="5000" aria-label="Alternative ${myanmarDigits(altIndex+1)}" placeholder="Alternative အဖြေရေးရန်" value="${esc(value)}" ${answerBankEditMode?'':'disabled'}>`).join('');return `<article class="answer-bank-entry"><div class="answer-bank-entry-head"><label class="field-label answer-bank-entry-label" for="correctAnswer-${slot}">${myanmarDigits(index+1)}။ အဖြေမှန်ရေးရန်</label><button class="btn btn-secondary answer-bank-add-alt" type="button" data-add-alternative="${slot}" ${answerBankEditMode?'':'disabled'}>＋ Alternative</button></div><div class="answer-bank-correct-row"><textarea class="field textarea" id="correctAnswer-${slot}" data-correct-answer="${slot}" rows="2" maxlength="10000" placeholder="အဖြေမှန်ရေးရန်" ${answerBankEditMode?'':'disabled'}>${esc(entry.correct)}</textarea></div><div class="answer-bank-alternatives" data-alternative-list="${slot}">${alternatives}</div></article>`}).join('');return `<section class="card panel answer-bank-section" data-answer-section="${section.key}"><div class="answer-bank-section-head"><div><h3 class="answer-bank-heading">(${section.letter}) <span data-answer-title-preview="${section.key}">${esc(title)}</span></h3><label class="field-label" for="answerSectionTitle-${section.key}">ခေါင်းစီးရေးရန်</label><input class="field" id="answerSectionTitle-${section.key}" data-answer-title="${section.key}" value="${esc(title)}" placeholder="ခေါင်းစီးရေးရန်" disabled></div><div class="form-row answer-bank-section-controls"><button class="btn btn-secondary" type="button" data-edit-answer-section="${section.key}">Edit</button><button class="btn btn-primary" type="button" data-save-answer-section="${section.key}">Save</button><button class="btn btn-danger" type="button" data-delete-answer-section="${section.key}">Delete</button></div></div><hr style="border:0;border-top:2px dotted var(--line);margin:14px 0"><div class="answer-bank-rows">${rows}</div></section>`}).join('<hr style="border:0;border-top:2px dotted var(--line);margin:18px 0">')}
-  function setAnswerBankEditMode(enabled){answerBankEditMode=enabled;const host=$('answerBankEditor');host.querySelectorAll('[data-correct-answer],[data-alternative],[data-add-alternative]').forEach(el=>el.disabled=!enabled);if(!enabled)host.querySelectorAll('[data-answer-title]').forEach(el=>el.disabled=true)}
-  function renderAnswerBankReview(){answerBankDraft=collectAnswerBankDraft();$('answerBankReviewContent').innerHTML=answerBankSections.map(section=>{const entries=Array.from({length:10},(_,index)=>{const slot=`${section.key}-${index+1}`,entry=answerBankDraft.entries[slot];const alternatives=entry.alternatives.length?`<div class="answer-bank-review-alt"><b>Alternative:</b> ${entry.alternatives.map(esc).join('<br>')}</div>`:'';return `<div class="answer-bank-review-entry"><b>${myanmarDigits(index+1)}။ ${esc(entry.correct||'အဖြေ မဖြည့်ရသေးပါ')}</b>${alternatives}</div>`}).join('');return `<section class="answer-bank-review-section"><h3>(${section.letter}) ${esc(answerBankDraft.titles[section.key]||'')}</h3>${entries}</section>`}).join('');$('answerBankReviewPanel').classList.remove('hidden');$('answerBankReviewPanel').scrollIntoView({behavior:'smooth',block:'start'})}
-  function installAnswerBankEditor(){const page=$('admin-answers'),legacy=page?.querySelector('.two-col');if(!page||!legacy)return;const layout=document.createElement('div');layout.className='answer-bank-layout';layout.innerHTML=`<section class="card panel answer-bank-shell"><h3>Answer Bank</h3><p class="sub">အဖြေမှန် ၃၀ နှင့် Alternative များကို စီစဉ်ပါ။</p><div id="answerBankEditor"></div><hr style="border:0;border-top:2px dotted var(--line);margin:20px 0"><div class="form-row answer-bank-actions"><button class="btn btn-secondary" id="editAllAnswers" type="button">Edit Answer</button><button class="btn btn-secondary" id="reviewAllAnswers" type="button">Review</button><button class="btn btn-danger" id="deleteAllAnswers" type="button">Delete</button><button class="btn btn-primary" id="saveAllAnswers" type="button">Save</button><button class="btn btn-primary" id="doneAnswerBank" type="button">Done</button></div><p class="muted answer-bank-local-note">Save သည် ဤ browser ထဲတွင်သာ draft သိမ်းပါမည်။ Review သည် draft preview သာဖြစ်ပြီး AI grading သို့မဟုတ် user များထံ ပို့ခြင်း မလုပ်ပါ။</p></section><section class="card panel answer-bank-review hidden" id="answerBankReviewPanel"><div class="table-head"><h3>Answer Bank Review</h3><button class="btn btn-secondary" id="closeAnswerBankReview" type="button">Close</button></div><p class="muted">ဤပြကွက်သည် local draft preview သာဖြစ်သည်။</p><div id="answerBankReviewContent" aria-live="polite"></div></section>`;page.insertBefore(layout,legacy);legacy.classList.add('hidden');legacy.setAttribute('aria-hidden','true');renderAnswerBankEditor();const host=$('answerBankEditor');host.addEventListener('input',e=>{const input=e.target.closest('[data-answer-title]');if(!input)return;const section=answerBankSections.find(x=>x.key===input.dataset.answerTitle);const preview=host.querySelector(`[data-answer-title-preview="${input.dataset.answerTitle}"]`);if(preview)preview.textContent=input.value.trim()||section?.title||''});host.addEventListener('click',e=>{const edit=e.target.closest('[data-edit-answer-section]'),save=e.target.closest('[data-save-answer-section]'),del=e.target.closest('[data-delete-answer-section]'),add=e.target.closest('[data-add-alternative]');if(edit){const input=host.querySelector(`[data-answer-title="${edit.dataset.editAnswerSection}"]`);input.disabled=false;input.focus();return}if(save){const input=host.querySelector(`[data-answer-title="${save.dataset.saveAnswerSection}"]`);if(saveAnswerBankDraft())input.disabled=true;return}if(del&&confirm('ဤကဏ္ဍ၏ ခေါင်းစီး၊ အဖြေမှန်နှင့် Alternative draft များကို ဤ browser မှ ဖျက်မည်လား။')){const key=del.dataset.deleteAnswerSection;const title=host.querySelector(`[data-answer-title="${key}"]`);title.value='';for(let i=1;i<=10;i++){const slot=`${key}-${i}`,answer=host.querySelector(`[data-correct-answer="${slot}"]`),list=host.querySelector(`[data-alternative-list="${slot}"]`);if(answer)answer.value='';list?.replaceChildren()}if(saveAnswerBankDraft()){setAnswerBankEditMode(false);renderAnswerBankEditor()}return}if(add&&answerBankEditMode){const slot=add.dataset.addAlternative,list=host.querySelector(`[data-alternative-list="${slot}"]`),index=list.querySelectorAll('[data-alternative]').length+1,input=document.createElement('input');input.type='text';input.className='field answer-bank-alternative';input.id=`answerAlternative-${slot}-${index}`;input.dataset.alternative=slot;input.maxLength=5000;input.placeholder='Alternative အဖြေရေးရန်';input.setAttribute('aria-label',`Alternative ${myanmarDigits(index)}`);input.disabled=false;list.append(input);input.focus()}});$('editAllAnswers').addEventListener('click',()=>{setAnswerBankEditMode(true);host.querySelector('[data-correct-answer]')?.focus()});$('saveAllAnswers').addEventListener('click',()=>{if(saveAnswerBankDraft())setAnswerBankEditMode(false)});$('deleteAllAnswers').addEventListener('click',()=>{if(!confirm('အဖြေမှန် ၃၀ နှင့် Alternative draft များအားလုံးကို ဤ browser မှ ဖျက်မည်လား။'))return;host.querySelectorAll('[data-correct-answer]').forEach(el=>el.value='');host.querySelectorAll('[data-alternative-list]').forEach(el=>el.replaceChildren());if(saveAnswerBankDraft())setAnswerBankEditMode(false)});$('reviewAllAnswers').addEventListener('click',renderAnswerBankReview);$('closeAnswerBankReview').addEventListener('click',()=>$('answerBankReviewPanel').classList.add('hidden'));$('doneAnswerBank').addEventListener('click',()=>{if(saveAnswerBankDraft()){setAnswerBankEditMode(false);openAdminHome()}})}
+  function collectAnswerBankDraft(){
+    const host=$('answerBankEditor'),titles={},entries={},counts={};let remaining=MAX_ANSWER_COUNT;
+    for(const section of answerBankSections){
+      const key=section.key,title=host.querySelector(`[data-answer-title="${key}"]`),countLabel=host.querySelector(`[data-answer-count="${key}"]`),raw=Number(countLabel?.dataset.count),requested=Number.isInteger(raw)?Math.max(0,Math.min(MAX_ANSWER_COUNT,raw)):10,count=Math.min(requested,remaining);
+      remaining-=count;counts[key]=count;titles[key]=title?.value.trim()||'';
+      for(let i=1;i<=count;i++){
+        const slot=`${key}-${i}`,correct=host.querySelector(`[data-correct-answer="${slot}"]`);
+        const alternatives=[...host.querySelectorAll(`[data-alternative="${slot}"]`)].map(input=>input.value.trim()).filter(Boolean);
+        entries[slot]={correct:correct?.value.trim()||'',alternatives}
+      }
+    }
+    return{titles,counts,entries}
+  }
+  function saveAnswerBankDraft(draft=collectAnswerBankDraft(),notify=true){
+    answerBankDraft=draft;
+    try{localStorage.setItem(answerBankDraftKey,JSON.stringify(answerBankDraft));if(notify)toast('Answer Bank draft ကို ဤ browser ထဲတွင်သာ သိမ်းပြီးပါပြီ။');return true}
+    catch{toast('ဤ browser ထဲတွင် Answer Bank draft သိမ်းမရပါ။');return false}
+  }
+  function answerBankEntryMarkup(section,index,entry){
+    const slot=`${section.key}-${index}`,alternatives=(entry?.alternatives||[]).map((value,altIndex)=>`<input class="field answer-bank-alternative" id="answerAlternative-${slot}-${altIndex+1}" data-alternative="${slot}" maxlength="5000" aria-label="Alternative ${myanmarDigits(altIndex+1)}" placeholder="Alternative အဖြေရေးရန်" value="${esc(value)}" ${answerBankEditMode?'':'disabled'}>`).join('');
+    return `<article class="answer-bank-entry"><div class="answer-bank-entry-head"><label class="field-label answer-bank-entry-label" for="correctAnswer-${slot}">${myanmarDigits(index)}။ အဖြေမှန်ရေးရန်</label><button class="btn btn-secondary answer-bank-add-alt" type="button" data-add-alternative="${slot}" ${answerBankEditMode?'':'disabled'}>＋ Alternative</button></div><div class="answer-bank-correct-row"><textarea class="field textarea" id="correctAnswer-${slot}" data-correct-answer="${slot}" rows="2" maxlength="10000" placeholder="အဖြေမှန်ရေးရန်" ${answerBankEditMode?'':'disabled'}>${esc(entry?.correct||'')}</textarea></div><div class="answer-bank-alternatives" data-alternative-list="${slot}">${alternatives}</div></article>`
+  }
+  function renderAnswerBankEditor(){
+    const host=$('answerBankEditor');if(!host)return;answerBankDraft=readAnswerBankDraft();const total=totalAnswerCount(answerBankDraft.counts);
+    $('answerBankCountSummary').textContent=`အဖြေမှန် ${myanmarDigits(total)} ခု နှင့် Alternative များကို စီစဉ်ပါ။`;
+    host.innerHTML=answerBankSections.map(section=>{
+      const key=section.key,title=answerBankDraft.titles[key]||'',count=answerBankDraft.counts[key];
+      const rows=Array.from({length:count},(_,index)=>answerBankEntryMarkup(section,index+1,answerBankDraft.entries[`${key}-${index+1}`])).join('');
+      return `<section class="card panel answer-bank-section" data-answer-section="${key}"><div class="answer-bank-section-head"><div><h3 class="answer-bank-heading">(${section.letter}) <span data-answer-title-preview="${key}">${esc(title)}</span></h3><label class="field-label" for="answerSectionTitle-${key}">ခေါင်းစီးရေးရန်</label><input class="field" id="answerSectionTitle-${key}" data-answer-title="${key}" value="${esc(title)}" placeholder="ခေါင်းစီးရေးရန်" disabled></div><div class="form-row answer-bank-section-controls"><div class="answer-bank-count-controls" role="group" aria-label="(${section.letter}) အဖြေအရေအတွက်"><button class="btn btn-secondary" type="button" data-remove-answer="${key}" aria-label="(${section.letter}) အပိုင်းမှ အဖြေတစ်ခု လျှော့ရန်" ${count<=0?'disabled':''}>−</button><span class="pill answer-bank-count" data-answer-count="${key}" data-count="${count}" aria-live="polite">အဖြေ ${myanmarDigits(count)} ခု</span><button class="btn btn-secondary" type="button" data-add-answer="${key}" aria-label="(${section.letter}) အပိုင်းသို့ အဖြေတစ်ခု တိုးရန်" ${total>=MAX_ANSWER_COUNT?'disabled':''}>＋</button></div><button class="btn btn-secondary" type="button" data-edit-answer-section="${key}">Edit</button><button class="btn btn-primary" type="button" data-save-answer-section="${key}">Save</button><button class="btn btn-danger" type="button" data-delete-answer-section="${key}">Delete</button></div></div><hr style="border:0;border-top:2px dotted var(--line);margin:14px 0"><div class="answer-bank-rows">${rows}</div></section>`
+    }).join('<hr style="border:0;border-top:2px dotted var(--line);margin:18px 0">');
+    decorateAnswerAlternativeRows(host)
+  }
+  function setAnswerBankEditMode(enabled){answerBankEditMode=enabled;const host=$('answerBankEditor');host.querySelectorAll('[data-correct-answer],[data-alternative],[data-add-alternative]').forEach(el=>el.disabled=!enabled);if(!enabled)host.querySelectorAll('[data-answer-title]').forEach(el=>el.disabled=true);decorateAnswerAlternativeRows(host)}
+  function renderAnswerBankReview(){
+    answerBankDraft=collectAnswerBankDraft();
+    $('answerBankReviewContent').innerHTML=answerBankSections.map(section=>{
+      const entries=Array.from({length:answerBankDraft.counts[section.key]},(_,index)=>{
+        const slot=`${section.key}-${index+1}`,entry=answerBankDraft.entries[slot],alternatives=entry.alternatives.length?`<div class="answer-bank-review-alt"><b>Alternative:</b> ${entry.alternatives.map(esc).join('<br>')}</div>`:'';
+        return `<div class="answer-bank-review-entry"><b>${myanmarDigits(index+1)}။ ${esc(entry.correct||'အဖြေ မဖြည့်ရသေးပါ')}</b>${alternatives}</div>`
+      }).join('');
+      return `<section class="answer-bank-review-section"><h3>(${section.letter}) ${esc(answerBankDraft.titles[section.key]||'')}</h3>${entries}</section>`
+    }).join('');
+    $('answerBankReviewPanel').classList.remove('hidden');$('answerBankReviewPanel').scrollIntoView({behavior:'smooth',block:'start'})
+  }
+  function installAnswerBankEditor(){
+    const page=$('admin-answers'),legacy=page?.querySelector('.two-col');if(!page||!legacy)return;
+    const layout=document.createElement('div');layout.className='answer-bank-layout';
+    layout.innerHTML=`<section class="card panel answer-bank-shell"><h3>Answer Bank</h3><p class="sub" id="answerBankCountSummary"></p><div id="answerBankEditor"></div><hr style="border:0;border-top:2px dotted var(--line);margin:20px 0"><div class="form-row answer-bank-actions"><button class="btn btn-secondary" id="editAllAnswers" type="button">Edit Answer</button><button class="btn btn-secondary" id="reviewAllAnswers" type="button">Review</button><button class="btn btn-danger" id="deleteAllAnswers" type="button">Delete</button><button class="btn btn-primary" id="saveAllAnswers" type="button">Save</button><button class="btn btn-primary" id="doneAnswerBank" type="button">Done</button></div><p class="muted answer-bank-local-note">Save သည် ဤ browser ထဲတွင်သာ draft သိမ်းပါမည်။ Review သည် draft preview သာဖြစ်ပြီး AI grading သို့မဟုတ် user များထံ ပို့ခြင်း မလုပ်ပါ။</p></section><section class="card panel answer-bank-review hidden" id="answerBankReviewPanel"><div class="table-head"><h3>Answer Bank Review</h3><button class="btn btn-secondary" id="closeAnswerBankReview" type="button">Close</button></div><p class="muted">ဤပြကွက်သည် local draft preview သာဖြစ်သည်။</p><div id="answerBankReviewContent" aria-live="polite"></div></section>`;
+    page.insertBefore(layout,legacy);legacy.classList.add('hidden');legacy.setAttribute('aria-hidden','true');renderAnswerBankEditor();const host=$('answerBankEditor');
+    host.addEventListener('input',e=>{const input=e.target.closest('[data-answer-title]');if(!input)return;const section=answerBankSections.find(x=>x.key===input.dataset.answerTitle),preview=host.querySelector(`[data-answer-title-preview="${input.dataset.answerTitle}"]`);if(preview)preview.textContent=input.value.trim()||section?.title||''});
+    host.addEventListener('click',e=>{
+      const addCount=e.target.closest('[data-add-answer]'),removeCount=e.target.closest('[data-remove-answer]');
+      if(addCount){
+        const key=addCount.dataset.addAnswer,draft=collectAnswerBankDraft();if(totalAnswerCount(draft.counts)>=MAX_ANSWER_COUNT){toast(`အဖြေအရေအတွက် ${myanmarDigits(MAX_ANSWER_COUNT)} ခုထက် မကျော်ရပါ။`);return}
+        const next=draft.counts[key]+1;draft.counts[key]=next;draft.entries[`${key}-${next}`]={correct:'',alternatives:[]};
+        if(saveAnswerBankDraft(draft,false)){renderAnswerBankEditor();toast(`(${answerBankSections.find(x=>x.key===key)?.letter}) အပိုင်းတွင် အဖြေတစ်ခု တိုးပြီးပါပြီ။`)}return
+      }
+      if(removeCount){
+        const key=removeCount.dataset.removeAnswer,draft=collectAnswerBankDraft(),count=draft.counts[key];if(count<=0)return;
+        const slot=`${key}-${count}`,entry=draft.entries[slot]||{correct:'',alternatives:[]};
+        if(entry.correct.trim()||entry.alternatives.some(value=>value.trim()))if(!confirm(`(${answerBankSections.find(x=>x.key===key)?.letter}) အပိုင်း၏ နောက်ဆုံးအဖြေကို ဖယ်ရှားပြီး ၎င်း draft ကို ဖျက်မည်လား။`))return;
+        delete draft.entries[slot];draft.counts[key]=count-1;
+        if(saveAnswerBankDraft(draft,false)){renderAnswerBankEditor();toast(`(${answerBankSections.find(x=>x.key===key)?.letter}) အပိုင်းတွင် အဖြေတစ်ခု လျှော့ပြီးပါပြီ။`)}return
+      }
+      const edit=e.target.closest('[data-edit-answer-section]'),save=e.target.closest('[data-save-answer-section]'),del=e.target.closest('[data-delete-answer-section]'),add=e.target.closest('[data-add-alternative]');
+      if(edit){const input=host.querySelector(`[data-answer-title="${edit.dataset.editAnswerSection}"]`);input.disabled=false;input.focus();return}
+      if(save){const input=host.querySelector(`[data-answer-title="${save.dataset.saveAnswerSection}"]`);if(saveAnswerBankDraft())input.disabled=true;return}
+      if(del&&confirm(`ဤကဏ္ဍ၏ ခေါင်းစီး၊ အဖြေမှန်နှင့် Alternative draft များကို ဤ browser မှ ဖျက်မည်လား။`)){
+        const key=del.dataset.deleteAnswerSection,draft=collectAnswerBankDraft();draft.titles[key]='';
+        for(let i=1;i<=draft.counts[key];i++)draft.entries[`${key}-${i}`]={correct:'',alternatives:[]};
+        if(saveAnswerBankDraft(draft,false)){setAnswerBankEditMode(false);renderAnswerBankEditor();toast('ဤကဏ္ဍ၏ Answer Bank draft ကို ဤ browser မှ ဖျက်ပြီးပါပြီ။')}return
+      }
+      if(add&&answerBankEditMode){const slot=add.dataset.addAlternative,list=host.querySelector(`[data-alternative-list="${slot}"]`),index=list.querySelectorAll('[data-alternative]').length+1,input=document.createElement('input');input.type='text';input.className='field answer-bank-alternative';input.id=`answerAlternative-${slot}-${index}`;input.dataset.alternative=slot;input.maxLength=5000;input.placeholder='Alternative အဖြေရေးရန်';input.setAttribute('aria-label',`Alternative ${myanmarDigits(index)}`);input.disabled=false;list.append(input);input.focus()}
+    });
+    $('editAllAnswers').addEventListener('click',()=>{setAnswerBankEditMode(true);host.querySelector('[data-correct-answer]')?.focus()});
+    $('saveAllAnswers').addEventListener('click',()=>{if(saveAnswerBankDraft())setAnswerBankEditMode(false)});
+    $('deleteAllAnswers').addEventListener('click',()=>{
+      const draft=collectAnswerBankDraft(),total=totalAnswerCount(draft.counts);if(!confirm(`အဖြေမှန် ${myanmarDigits(total)} ခုနှင့် Alternative draft များအားလုံးကို ဤ browser မှ ဖျက်မည်လား။`))return;
+      for(const section of answerBankSections)for(let i=1;i<=draft.counts[section.key];i++)draft.entries[`${section.key}-${i}`]={correct:'',alternatives:[]};
+      if(saveAnswerBankDraft(draft,false)){setAnswerBankEditMode(false);renderAnswerBankEditor();toast('Answer Bank draft များကို ဖျက်ပြီးပါပြီ။')}
+    });
+    $('reviewAllAnswers').addEventListener('click',renderAnswerBankReview);$('closeAnswerBankReview').addEventListener('click',()=>$('answerBankReviewPanel').classList.add('hidden'));
+    $('doneAnswerBank').addEventListener('click',()=>{if(saveAnswerBankDraft()){setAnswerBankEditMode(false);openAdminHome()}})
+  }
   function decorateAnswerAlternativeRows(host){
     if(!host)return;
     host.querySelectorAll('[data-alternative-list]').forEach(list=>{
